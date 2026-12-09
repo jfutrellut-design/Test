@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minesweeper Trainer</title>
-<meta name="claude:search" content="A minesweeper practice game with a built-in coach that explains the next provable move, shows each hidden cell's mine odds and grades every click as logic or guess. Drills drop you into mid-game positions that need counting, patterns like the 1-2-1, or full enumeration. You can also ask the coach questions in plain words about the position in front of you. Cobalt board with raised tiles beside a coaching panel, move log and chat.">
+<meta name="claude:search" content="A minesweeper practice game with a built-in coach that explains the next provable move, shows each hidden cell's mine odds and grades every click as logic or guess. A magnifier lets you inspect any hidden cell to learn whether it can be proved safe or a mine, and by what reasoning. Drills drop you into mid-game positions that need counting, patterns like the 1-2-1, or full enumeration. You can also ask the coach questions in plain words about the position in front of you. Cobalt board with raised tiles beside a coaching panel, move log and chat.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Inter:wght@400;600&display=swap">
 <style>
@@ -78,6 +78,8 @@ h1{font:800 clamp(28px,4vw,40px)/1.05 Rubik,sans-serif;letter-spacing:-.02em;mar
 .askf{display:flex;gap:8px}
 .askf input{flex:1;font:16px Inter,sans-serif;border:2px solid var(--line);border-radius:10px;padding:0 12px;min-height:44px;background:var(--bg);color:var(--ink)}
 .askf input:focus{outline:none;border-color:var(--band)}
+.insb{width:44px;padding:0;display:grid;place-items:center}
+.board.insp .c{cursor:zoom-in}
 .car{font-size:14px;color:var(--mut);border-top:1px solid var(--line);padding-top:12px}
 .car b{color:var(--ink);font-weight:600}
 .learn{max-width:1240px;margin:0 auto;padding:clamp(28px,4vw,56px) max(4vw,16px)}
@@ -107,11 +109,13 @@ kbd{font:600 13px Rubik,sans-serif;border:1px solid var(--line);border-radius:5p
       <div class="msg tip" id="msg"></div>
       <div class="row" id="ctl-play">
         <button class="btn" id="hintb">Hint</button>
+        <button class="btn q insb" aria-pressed="false" aria-label="Inspect a cell" title="Inspect a cell (I): is it provable, and how?"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M15 15l6 6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
         <button class="btn q" id="oddb" aria-pressed="false">Odds</button>
         <button class="btn q" id="strb" aria-pressed="false" title="Blocks guesses while a provably safe cell exists">Strict</button>
         <button class="btn q" id="flgb" aria-pressed="false" title="Taps place flags">Flag mode</button>
       </div>
       <div class="row" id="ctl-drill" hidden>
+        <button class="btn q insb" aria-pressed="false" aria-label="Inspect a cell" title="Inspect a cell (I). Inspecting before you answer makes the drill unscored."><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M15 15l6 6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
         <button class="btn q" id="ansb">Show answer</button>
         <button class="btn" id="nxtb">Next drill</button>
       </div>
@@ -138,7 +142,7 @@ kbd{font:600 13px Rubik,sans-serif;border:1px solid var(--line);border-radius:5p
     <div><div class="mini" id="ex2"></div><h3>Patterns</h3><p>Read two numbers together. In a 1-2-1 against a wall, the 2 needs two mines but each 1 allows only one in its pair, so the ends are mines and the middle is safe.</p></div>
     <div><div class="mini" id="ex3"></div><h3>Full logic and odds</h3><p>When no pair settles it, the coach tries every arrangement that fits the numbers and the mine counter. If nothing is certain, it shows the odds and checks you picked the safest cell.</p></div>
   </div>
-  <p class="keys"><kbd>H</kbd> hint · <kbd>P</kbd> odds overlay · <kbd>F</kbd> flag mode · <kbd>N</kbd> new game or drill. Right-click or long-press to flag. Click a satisfied number to open its neighbours. Stuck on a hint? Ask the coach in the panel: it sees the board you are looking at. Your record stays in this browser.</p>
+  <p class="keys"><kbd>H</kbd> hint · <kbd>I</kbd> inspect a cell · <kbd>P</kbd> odds overlay · <kbd>F</kbd> flag mode · <kbd>N</kbd> new game or drill. Right-click or long-press to flag. Click a satisfied number to open its neighbours. Stuck on a hint? Ask the coach in the panel: it sees the board you are looking at. Your record stays in this browser.</p>
 </section>
 
 <script>
@@ -152,7 +156,7 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e)
 const blank={play:{},logic:0,unforced:0,forced:0,drill:{1:{a:0,c:0,s:0,b:0},2:{a:0,c:0,s:0,b:0},3:{a:0,c:0,s:0,b:0}}};
 let ST=Object.assign(structuredClone(blank),store.get('mst-stats',{}));
 const saveST=()=>store.set('mst-stats',ST);
-let G=null,A=null,hint=null,mode='play',diff='intermediate',kind=2,showP=false,strict=false,flagMode=false;
+let inspecting=false,lastInsp=-1,G=null,A=null,hint=null,mode='play',diff='intermediate',kind=2,showP=false,strict=false,flagMode=false;
 const board=$('#board');
 
 function mk(w,h,n){const t=w*h,nb=[];for(let i=0;i<t;i++){const x=i%w,y=i/w|0,l=[];for(let dy=-1;dy<2;dy++)for(let dx=-1;dx<2;dx++){if(!dx&&!dy)continue;const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<w&&Y<h)l.push(Y*w+X)}nb.push(l)}
@@ -290,6 +294,19 @@ function doHint(){const g=G;if(g.over||!g.placed||(mode==='drill'&&g.done))retur
   msg('tip',h.type==='guess'?`Nothing on this board is provable right now. The lowest risk is ${pct(a.P[h.i])} at ${pos(h.i)}${a.approx?' (estimated: too many arrangements to count exactly)':''}.`
     :`${h.type==='safe'?'Safe':'Mine'} at ${pos(h.i)}. ${explain(a,h.i)}`);draw()}
 
+function inspect(i){const g=G;inspecting=false;
+  if(!g.placed){msg('tip','Open the board first, then inspect a cell.');return draw()}
+  if(g.over&&mode==='play'){msg('tip','This game is over. Start a new one to inspect cells.');return draw()}
+  if(g.rev[i]){msg('tip','That cell is already open. Turn on the magnifier and pick a hidden cell.');return draw()}
+  const a=getA(),k=a.K[i],nums=g.nb[i].filter(j=>g.rev[j]&&g.num[j]);lastInsp=i;
+  if(mode==='drill'&&!g.done)g.peeked=true;
+  if(k){hint={t:i,src:a.R[i].src};
+    msg(k===1?'good':'bad',`Yes, this can be worked out. ${pos(i)[0].toUpperCase()+pos(i).slice(1)} is ${k===1?'safe':'a mine'}, provable by ${LV[a.R[i].l]}. ${explain(a,i)}${g.flag[i]&&k===1?' Your flag on it is wrong.':''}${!g.flag[i]&&k===2?' Flag it.':''}`)}
+  else{hint={t:i,src:nums};const sl=safeList(a).length;
+    msg('tip',`No, ${pos(i)} cannot be worked out yet. `+(nums.length?`The numbers touching it (${nums.map(j=>`the ${g.num[j]} at ${pos(j)}`).join(', ')}) fit an arrangement with a mine here and another without one.`:`No open number touches it, so only the mine counter says anything about it.`)
+      +` Its chance of being a mine is ${pct(a.P[i])}${a.approx?' (estimated)':''}.`+(sl?` ${pl(sl,'other cell')} ${sl===1?'is':'are'} provably safe right now; press Hint to see one.`:' Nothing on the board is provable right now, so a guess is forced: pick the lowest odds.'))}
+  if(mode==='play')g.tally.i=(g.tally.i||0)+1;draw()}
+
 /* ---------- drills ---------- */
 function genDrill(L){let last=null;const t0=Date.now();
   for(let tries=0;tries<120&&Date.now()-t0<2500;tries++){const g=mk(16,16,40);G=g;
@@ -303,11 +320,11 @@ function genDrill(L){let last=null;const t0=Date.now();
   return last}
 function newDrill(){clearChat();msg('tip','Setting up a position…');setTimeout(()=>{G=genDrill(kind);G.t0=Date.now();A=null;hint=null;
   msg('tip',`Find one cell you can prove is safe and click it. ${kind===1?'One number is enough.':kind===2?'You will need to read two numbers together.':'No single number or pair settles it: think about every arrangement, and the mine counter.'}`);draw()},20)}
-function drillAnswer(i,gave){const g=G,a=getA(),ok=!gave&&a.K[i]===1,ds=ST.drill[kind];ds.a++;g.done=true;
-  if(ok){ds.c++;ds.s++;ds.b=Math.max(ds.b,ds.s);flood(g,i);hint={t:i,src:a.R[i].src};msg('good',`Correct. ${explain(a,i)}`)}
-  else{ds.s=0;const h=pickHint(a);hint={t:h.i,src:a.R[h.i]?.src||[]};
+function drillAnswer(i,gave){const g=G,a=getA(),ok=!gave&&a.K[i]===1,ds=ST.drill[kind],sc=!g.peeked,ns=sc?'':'Not scored, since you inspected first. ';if(sc)ds.a++;g.done=true;
+  if(ok){if(sc){ds.c++;ds.s++;ds.b=Math.max(ds.b,ds.s)}flood(g,i);hint={t:i,src:a.R[i].src};msg('good',`${ns}Correct. ${explain(a,i)}`)}
+  else{if(sc)ds.s=0;const h=pickHint(a);hint={t:h.i,src:a.R[h.i]?.src||[]};
     if(!gave&&g.mine[i])g.boom=i;
-    msg(gave?'tip':'bad',`${gave?'':g.mine[i]?'That was a mine. ':'That cell happens to be empty, but it was a guess. '}A provably safe cell is at ${pos(h.i)}. ${explain(a,h.i)}`)}
+    msg(gave?'tip':'bad',`${ns}${gave?'':g.mine[i]?'That was a mine. ':'That cell happens to be empty, but it was a guess. '}A provably safe cell is at ${pos(h.i)}. ${explain(a,h.i)}`)}
   A=null;saveST();draw()}
 
 /* ---------- drawing ---------- */
@@ -325,6 +342,7 @@ function draw(){if(typeof chips==='function')try{chips()}catch(e){};const g=G,a=
   $('#newb').textContent=play?'New game':'Next drill';$('#ansb').disabled=g.done;
   $('#opts').innerHTML=play?Object.entries(DIFF).map(([k,d])=>`<button data-d="${k}" aria-pressed="${k===diff}">${d.lab}</button>`).join(''):Object.entries(KIND).map(([k,v])=>`<button data-k="${k}" aria-pressed="${+k===kind}">${v}</button>`).join('');
   document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
+  board.classList.toggle('insp',inspecting);document.querySelectorAll('.insb').forEach(b=>b.setAttribute('aria-pressed',inspecting));
   [['#oddb',showP],['#strb',strict],['#flgb',flagMode]].forEach(([s,v])=>$(s).setAttribute('aria-pressed',v));
   const ds=ST.drill[kind];
   if(play){$('#l1').textContent='Mines left';$('#v1').textContent=g.n-g.flag.reduce((x,y)=>x+y,0);$('#l2').textContent='Time';tick();
@@ -346,21 +364,22 @@ let lp=null,lpFired=false;
 board.addEventListener('contextmenu',e=>{e.preventDefault();const b=e.target.closest('.cell');if(b&&!lpFired)act(+b.dataset.i,true)});
 board.addEventListener('pointerdown',e=>{lpFired=false;if(e.pointerType!=='touch')return;const b=e.target.closest('.cell');if(!b)return;clearTimeout(lp);lp=setTimeout(()=>{lpFired=true;act(+b.dataset.i,true);navigator.vibrate?.(15)},420)});
 ['pointerup','pointercancel','pointerleave'].forEach(t=>board.addEventListener(t,()=>clearTimeout(lp)));
-board.addEventListener('click',e=>{const b=e.target.closest('.cell');if(!b)return;if(lpFired){lpFired=false;return}act(+b.dataset.i,false)});
+board.addEventListener('click',e=>{const b=e.target.closest('.cell');if(!b)return;if(lpFired){lpFired=false;return}if(inspecting)return inspect(+b.dataset.i);act(+b.dataset.i,false)});
 $('#modes').addEventListener('click',e=>{const m=e.target.closest('button')?.dataset.m;if(!m||m===mode)return;mode=m;m==='play'?newGame(true):newDrill()});
 $('#opts').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.d){diff=b.dataset.d;newGame(true)}else{kind=+b.dataset.k;newDrill()}});
 const next=()=>mode==='play'?newGame(false):newDrill();
 $('#newb').onclick=next;$('#nxtb').onclick=newDrill;$('#hintb').onclick=doHint;$('#ansb').onclick=doHint;
 $('#oddb').onclick=()=>{showP=!showP;draw()};$('#strb').onclick=()=>{strict=!strict;msg('tip',strict?'Strict mode on: clicks that guess while a provably safe cell exists are blocked.':'Strict mode off.');draw()};
+document.querySelectorAll('.insb').forEach(b=>b.onclick=()=>{inspecting=!inspecting;if(inspecting)msg('tip','Inspect: click any hidden cell to see whether it can be worked out, and how. Nothing is opened.');draw()});
 $('#flgb').onclick=()=>{flagMode=!flagMode;draw()};
 document.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||/INPUT|TEXTAREA/.test(e.target.tagName))return;const k=e.key.toLowerCase();
-  if(k==='h')doHint();else if(k==='n')next();else if(k==='p'&&mode==='play'){showP=!showP;draw()}else if(k==='f'){flagMode=!flagMode;draw()}});
+  if(k==='h')doHint();else if(k==='n')next();else if(k==='p'&&mode==='play'){showP=!showP;draw()}else if(k==='f'){flagMode=!flagMode;draw()}else if(k==='i'){inspecting=!inspecting;draw()}else if(k==='escape'&&inspecting){inspecting=false;draw()}});
 const fitObs=new ResizeObserver(fit);fitObs.observe($('#bw'));
 setInterval(tick,1000);
 
 /* ---------- ask the coach ---------- */
 let SAMPLE=null,convo=[],busy=null;
-function clearChat(){convo=[];busy?.abort();busy=null;const t=$('#thread');if(t)t.textContent='';chips()}
+function clearChat(){convo=[];lastInsp=-1;inspecting=false;busy?.abort();busy=null;const t=$('#thread');if(t)t.textContent='';chips()}
 function boardText(){const g=G,cw=String(g.w).length+1;let s=' '.repeat(4)+[...Array(g.w)].map((_,c)=>String(c+1).padStart(cw)).join('')+'\n';
   for(let r=0;r<g.h;r++){let line=String(r+1).padStart(3)+' ';for(let c=0;c<g.w;c++){const i=r*g.w+c;
       const ch=g.rev[i]?(g.num[i]||'.'):g.flag[i]?'F':(g.mine[i]&&(g.over||g.boom===i))?'*':'#';line+=String(ch).padStart(cw)}s+=line+'\n'}return s}
@@ -376,6 +395,7 @@ function context(){const g=G,L=[];
     const wf=[];for(let i=0;i<g.t;i++)if(g.flag[i]&&a.K[i]!==2)wf.push(pos(i)+` (${pct(a.P[i])} mine)`);if(wf.length)L.push('Flags the player placed without proof: '+wf.join('; '));
     if(!sf.length){const h=pickHint(a);if(h.i>=0)L.push(`Lowest-risk cell: ${pos(h.i)} at ${pct(a.P[h.i])}${a.approx?' (estimate)':''}.`)}}
   if(hint&&hint.t>=0)L.push(`The cell currently highlighted on screen is ${pos(hint.t)}${hint.src.length?`, with the numbers at ${hint.src.map(pos).join(' and ')} shaded as the reason`:''}.`);
+  if(lastInsp>=0&&!g.rev[lastInsp]){const a=getA(),k=a.K[lastInsp];L.push(`The player last inspected ${pos(lastInsp)} with the magnifier: it is ${k===1?'provably safe':k===2?'a provable mine':`not provable (${pct(a.P[lastInsp])} mine)`}.`)}
   if(g.lost)L.push(`The player lost by opening ${pos(g.lost.i)}.${g.lost.safes.length?` Provably safe cells existed at that moment: ${g.lost.safes.slice(0,8).map(pos).join('; ')}.`:''}`);
   L.push('Coach message on screen: '+$('#msg').textContent);
   if(mode==='play'&&g.log.length)L.push('Recent moves, newest first:\n'+g.log.slice(0,8).map(e=>'- '+e.t).join('\n'));
@@ -387,7 +407,8 @@ const RULES=`You are the coach inside a Minesweeper trainer app, answering a lea
 - General Minesweeper questions (patterns, strategy, rules) are fine. Politely steer unrelated questions back to the game.
 - Plain text only, no markdown, no headings. Keep it under 150 words unless asked for more.`;
 function chips(){const el=$('#chips');if(!el||!G)return;const g=G,l=[];
-  if(hint&&hint.t>=0)l.push('Why is the highlighted cell the answer?');
+  if(lastInsp>=0&&!g.rev[lastInsp])l.push('Explain the inspected cell step by step');
+  else if(hint&&hint.t>=0)l.push('Why is the highlighted cell the answer?');
   if(g.lost)l.push('Why did I lose, and how could I avoid it?');
   if(mode==='drill'&&!g.done)l.push('Give me a nudge');
   l.push(mode==='drill'?'What does this drill teach?':'What should I look at next?');
@@ -407,10 +428,10 @@ $('#askq').addEventListener('keydown',e=>e.stopPropagation());
 window.claude?.use?.('sample').then(s=>{if(!s)return;SAMPLE=s;$('#ask').hidden=false;chips()}).catch(()=>{});
 
 /* ---------- state across reloads of the page ---------- */
-const ser=g=>({w:g.w,h:g.h,n:g.n,m:g.mine.join(''),r:g.rev.join(''),f:g.flag.join(''),placed:g.placed,over:g.over,el:(g.over?g.t1:Date.now())-g.t0,log:g.log,tally:g.tally,boom:g.boom,lost:g.lost,done:g.done});
+const ser=g=>({w:g.w,h:g.h,n:g.n,m:g.mine.join(''),r:g.rev.join(''),f:g.flag.join(''),placed:g.placed,over:g.over,el:(g.over?g.t1:Date.now())-g.t0,log:g.log,tally:g.tally,boom:g.boom,lost:g.lost,done:g.done,peeked:g.peeked});
 const deser=s=>{const g=mk(s.w,s.h,s.n);[...s.m].forEach((c,i)=>{g.mine[i]=+c});[...s.r].forEach((c,i)=>{g.rev[i]=+c});[...s.f].forEach((c,i)=>{g.flag[i]=+c});
   for(let i=0;i<g.t;i++)g.num[i]=g.nb[i].reduce((a,j)=>a+g.mine[j],0);g.rc=g.rev.reduce((a,b)=>a+b,0);
-  Object.assign(g,{placed:s.placed,over:s.over,log:s.log||[],tally:s.tally||g.tally,boom:s.boom??-1,lost:s.lost,done:s.done});g.t0=Date.now()-s.el;g.t1=Date.now();return g};
+  Object.assign(g,{placed:s.placed,over:s.over,log:s.log||[],tally:s.tally||g.tally,boom:s.boom??-1,lost:s.lost,done:s.done,peeked:s.peeked});g.t0=Date.now()-s.el;g.t1=Date.now();return g};
 window.claude?.hot?.snapshot?.(()=>({mode,diff,kind,showP,strict,g:G?ser(G):null}));
 function start(d){d=d||{};mode=d.mode||'play';diff=DIFF[d.diff]?d.diff:'intermediate';kind=d.kind||2;showP=!!d.showP;strict=!!d.strict;
   if(d.g){try{G=deser(d.g);msg('tip','Picked up where you left off.');draw();return}catch(e){}}
