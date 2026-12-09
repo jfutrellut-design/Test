@@ -57,6 +57,13 @@ h1{font:800 clamp(28px,4vw,40px)/1.05 Rubik,sans-serif;letter-spacing:-.02em;mar
 .big span,.lab{font-size:13px;color:var(--mut)}
 .msg{border-radius:12px;padding:12px 14px;background:var(--open);border-left:5px solid var(--line);min-height:84px;font-size:15px}
 .msg.good{border-color:var(--good)}.msg.bad{border-color:var(--bad)}.msg.tip{border-color:var(--hi)}
+.tm{position:relative;padding-right:60px!important}
+.pz{position:absolute;top:50%;right:8px;transform:translateY(-50%);width:44px;height:44px;border:0;border-radius:10px;background:var(--bg);display:grid;place-items:center;box-shadow:inset 0 0 0 2px var(--line)}
+.pz:hover{box-shadow:inset 0 0 0 2px var(--ink)}
+.pz:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.pz[aria-pressed=true]{background:var(--hi);color:#11142a;box-shadow:none}
+.pz:disabled{opacity:.35;cursor:default}
+.tm.paused b{opacity:.45}
 .row{display:flex;flex-wrap:wrap;gap:8px}
 .tally{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
 .tally b{display:block;font:700 24px/1.2 Rubik,sans-serif}
@@ -105,7 +112,7 @@ kbd{font:600 13px Rubik,sans-serif;border:1px solid var(--line);border-radius:5p
   <div class="main">
     <div class="bw" id="bw"><div class="tray"><div class="board" id="board" role="grid" aria-label="Minefield"></div></div></div>
     <aside class="panel" aria-live="polite">
-      <div class="big"><div><span id="l1">Mines left</span><b id="v1">40</b></div><div><span id="l2">Time</span><b id="v2">0</b></div></div>
+      <div class="big"><div><span id="l1">Mines left</span><b id="v1">40</b></div><div class="tm"><span id="l2">Time</span><b id="v2">0</b><button class="pz" id="pzb" aria-pressed="false" aria-label="Pause timer" title="Pause the timer. Touching the board starts it again."><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="5" y="4" width="3.4" height="12" rx="1" fill="currentColor"/><rect x="11.6" y="4" width="3.4" height="12" rx="1" fill="currentColor"/></svg></button></div></div>
       <div class="msg tip" id="msg"></div>
       <div class="row" id="ctl-play">
         <button class="btn" id="hintb">Hint</button>
@@ -142,7 +149,7 @@ kbd{font:600 13px Rubik,sans-serif;border:1px solid var(--line);border-radius:5p
     <div><div class="mini" id="ex2"></div><h3>Patterns</h3><p>Read two numbers together. In a 1-2-1 against a wall, the 2 needs two mines but each 1 allows only one in its pair, so the ends are mines and the middle is safe.</p></div>
     <div><div class="mini" id="ex3"></div><h3>Full logic and odds</h3><p>When no pair settles it, the coach tries every arrangement that fits the numbers and the mine counter. If nothing is certain, it shows the odds and checks you picked the safest cell.</p></div>
   </div>
-  <p class="keys"><kbd>H</kbd> hint · <kbd>I</kbd> inspect a cell · <kbd>P</kbd> odds overlay · <kbd>F</kbd> flag mode · <kbd>N</kbd> new game or drill. Right-click or long-press to flag. Click a satisfied number to open its neighbours. Stuck on a hint? Ask the coach in the panel: it sees the board you are looking at. Your record stays in this browser.</p>
+  <p class="keys"><kbd>H</kbd> hint · <kbd>I</kbd> inspect a cell · <kbd>P</kbd> odds overlay · <kbd>F</kbd> flag mode · <kbd>N</kbd> new game or drill. Right-click or long-press to flag. Click a satisfied number to open its neighbours. The pause button in the Time box stops the clock until you touch the board again. Stuck on a hint? Ask the coach in the panel: it sees the board you are looking at. Your record stays in this browser.</p>
 </section>
 
 <script>
@@ -266,7 +273,7 @@ function openList(list,a,chord){const g=G;const kinds=list.map(i=>judge(a,i));
   for(let x=0;x<list.length;x++){const i=list[x];if(g.rev[i]||g.flag[i])continue;
     if(g.mine[i])return lose(i,a,kinds[x],chord);flood(g,i)}
   if(g.rc===g.t-g.n)win();else msg('tip',G.log[0]?.t||'');}
-function act(i,flagIt){const g=G;if(g.over||(mode==='drill'&&g.done&&!flagIt))return;
+function act(i,flagIt){const g=G;if(mode==='play'&&!g.over&&resume()){msg('tip','Timer running again.');draw()}if(g.over||(mode==='drill'&&g.done&&!flagIt))return;
   if(flagIt||flagMode&&!g.rev[i]){if(g.rev[i]||!g.placed)return;g.flag[i]^=1;
     if(g.flag[i]&&mode==='play'){const a=getA();if(a.K[i]!==2){logm('bad',`Flag at ${pos(i)} is not proven yet (${pct(a.P[i])} mine).`);msg('bad',G.log[0].t)}}
     hint=null;return draw()}
@@ -288,13 +295,13 @@ function win(){const g=G;g.over=1;g.t1=Date.now();for(let i=0;i<g.t;i++)if(g.min
 function newGame(open){const d=DIFF[diff];G=mk(d.w,d.h,d.n);A=null;hint=null;clearChat();
   if(open){const c=(d.h>>1)*d.w+(d.w>>1);place(G,c);G.t0=Date.now();flood(G,c);logm('',`Opened at ${pos(c)}. The first click is always safe.`);msg('tip','Board open. Press Hint for the next provable move, or Odds to see each hidden cell’s mine chance.')}
   else msg('tip','Click any cell to start. The first click is always safe.');draw()}
-function doHint(){const g=G;if(g.over||!g.placed||(mode==='drill'&&g.done))return;const a=getA(),h=pickHint(a);if(h.i<0)return;
+function doHint(){const g=G;if(g.over||!g.placed||(mode==='drill'&&g.done))return;resume();const a=getA(),h=pickHint(a);if(h.i<0)return;
   hint={t:h.i,src:a.R[h.i]?.src||[]};
   if(mode==='drill'){drillAnswer(h.i,true);return}
   msg('tip',h.type==='guess'?`Nothing on this board is provable right now. The lowest risk is ${pct(a.P[h.i])} at ${pos(h.i)}${a.approx?' (estimated: too many arrangements to count exactly)':''}.`
     :`${h.type==='safe'?'Safe':'Mine'} at ${pos(h.i)}. ${explain(a,h.i)}`);draw()}
 
-function inspect(i){const g=G;inspecting=false;
+function inspect(i){const g=G;inspecting=false;if(mode==='play'&&!g.over)resume();
   if(!g.placed){msg('tip','Open the board first, then inspect a cell.');return draw()}
   if(g.over&&mode==='play'){msg('tip','This game is over. Start a new one to inspect cells.');return draw()}
   if(g.rev[i]){msg('tip','That cell is already open. Turn on the magnifier and pick a hidden cell.');return draw()}
@@ -342,17 +349,19 @@ function draw(){if(typeof chips==='function')try{chips()}catch(e){};const g=G,a=
   $('#newb').textContent=play?'New game':'Next drill';$('#ansb').disabled=g.done;
   $('#opts').innerHTML=play?Object.entries(DIFF).map(([k,d])=>`<button data-d="${k}" aria-pressed="${k===diff}">${d.lab}</button>`).join(''):Object.entries(KIND).map(([k,v])=>`<button data-k="${k}" aria-pressed="${+k===kind}">${v}</button>`).join('');
   document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
-  board.classList.toggle('insp',inspecting);document.querySelectorAll('.insb').forEach(b=>b.setAttribute('aria-pressed',inspecting));
+  board.classList.toggle('insp',inspecting);{const pb=$('#pzb'),pz=!!(g.paused&&!g.over);pb.hidden=mode!=='play';pb.disabled=!g.placed||!!g.over;pb.setAttribute('aria-pressed',pz);pb.setAttribute('aria-label',pz?'Resume timer':'Pause timer');pb.innerHTML=pz?'<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M6 4l10 6-10 6z" fill="currentColor"/></svg>':'<svg viewBox=\"0 0 20 20\" width=\"18\" height=\"18\" aria-hidden=\"true\"><rect x=\"5\" y=\"4\" width=\"3.4\" height=\"12\" rx=\"1\" fill=\"currentColor\"/><rect x=\"11.6\" y=\"4\" width=\"3.4\" height=\"12\" rx=\"1\" fill=\"currentColor\"/></svg>';$('.tm').classList.toggle('paused',pz&&mode==='play')}document.querySelectorAll('.insb').forEach(b=>b.setAttribute('aria-pressed',inspecting));
   [['#oddb',showP],['#strb',strict],['#flgb',flagMode]].forEach(([s,v])=>$(s).setAttribute('aria-pressed',v));
   const ds=ST.drill[kind];
-  if(play){$('#l1').textContent='Mines left';$('#v1').textContent=g.n-g.flag.reduce((x,y)=>x+y,0);$('#l2').textContent='Time';tick();
+  if(play){$('#l1').textContent='Mines left';$('#v1').textContent=g.n-g.flag.reduce((x,y)=>x+y,0);$('#l2').textContent=g.paused&&!g.over?'Paused':'Time';tick();
     $('#tl').textContent=g.tally.l;$('#tf').textContent=g.tally.f;$('#tu').textContent=g.tally.u;
     $('#log').innerHTML=g.log.slice(0,8).map(e=>`<li class="${e.tone}"></li>`).join('');[...$('#log').children].forEach((li,x)=>{li.textContent=g.log[x].t})}
   else{$('#l1').textContent='Streak';$('#v1').textContent=ds.s;$('#l2').textContent='Accuracy';$('#v2').textContent=ds.a?Math.round(100*ds.c/ds.a)+'%':'–'}
   const ps=ST.play[diff]||{p:0,w:0,best:0},disc=ST.logic+ST.unforced;
   $('#car').innerHTML=play?`${DIFF[diff].lab}: <b>${ps.w}</b> of <b>${ps.p}</b> won${ps.best?`, best <b>${ps.best}s</b>`:''}. Guess discipline: <b>${disc?Math.round(100*ST.logic/disc)+'%':'–'}</b> of non-forced moves were provably safe.`
     :`${KIND[kind]} drills: <b>${ds.c}</b> of <b>${ds.a}</b> correct, best streak <b>${ds.b}</b>.`}
-function tick(){if(mode!=='play'||!G)return;const g=G,s=g.placed?Math.floor(((g.over?g.t1:Date.now())-g.t0)/1000):0;$('#v2').textContent=Math.min(s,999)}
+const elapsed=g=>(g.over?g.t1:(g.paused||Date.now()))-g.t0;
+function resume(){const g=G;if(g&&g.paused){g.t0+=Date.now()-g.paused;g.paused=0;return true}return false}
+function tick(){if(mode!=='play'||!G)return;const g=G,s=g.placed?Math.floor(elapsed(g)/1000):0;$('#v2').textContent=Math.min(s,999)}
 function fit(){if(!G)return;const W=$('#bw').clientWidth-20,cs=Math.max(innerWidth>700?22:26,Math.min(40,Math.floor((W-2*(G.w-1))/G.w)));board.style.setProperty('--cs',cs+'px')}
 
 function mini(el,rows){const r=rows.split('|').map(x=>x.split(' '));el.style.gridTemplateColumns=`repeat(${r[0].length},34px)`;
@@ -371,6 +380,8 @@ const next=()=>mode==='play'?newGame(false):newDrill();
 $('#newb').onclick=next;$('#nxtb').onclick=newDrill;$('#hintb').onclick=doHint;$('#ansb').onclick=doHint;
 $('#oddb').onclick=()=>{showP=!showP;draw()};$('#strb').onclick=()=>{strict=!strict;msg('tip',strict?'Strict mode on: clicks that guess while a provably safe cell exists are blocked.':'Strict mode off.');draw()};
 document.querySelectorAll('.insb').forEach(b=>b.onclick=()=>{inspecting=!inspecting;if(inspecting)msg('tip','Inspect: click any hidden cell to see whether it can be worked out, and how. Nothing is opened.');draw()});
+$('#pzb').onclick=()=>{const g=G;if(mode!=='play'||!g.placed||g.over)return;
+  if(g.paused){resume();msg('tip','Timer running again.')}else{g.paused=Date.now();msg('tip','Timer paused. Click or flag a cell, use Hint, or press play to carry on.')}draw()};
 $('#flgb').onclick=()=>{flagMode=!flagMode;draw()};
 document.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||/INPUT|TEXTAREA/.test(e.target.tagName))return;const k=e.key.toLowerCase();
   if(k==='h')doHint();else if(k==='n')next();else if(k==='p'&&mode==='play'){showP=!showP;draw()}else if(k==='f'){flagMode=!flagMode;draw()}else if(k==='i'){inspecting=!inspecting;draw()}else if(k==='escape'&&inspecting){inspecting=false;draw()}});
@@ -428,10 +439,10 @@ $('#askq').addEventListener('keydown',e=>e.stopPropagation());
 window.claude?.use?.('sample').then(s=>{if(!s)return;SAMPLE=s;$('#ask').hidden=false;chips()}).catch(()=>{});
 
 /* ---------- state across reloads of the page ---------- */
-const ser=g=>({w:g.w,h:g.h,n:g.n,m:g.mine.join(''),r:g.rev.join(''),f:g.flag.join(''),placed:g.placed,over:g.over,el:(g.over?g.t1:Date.now())-g.t0,log:g.log,tally:g.tally,boom:g.boom,lost:g.lost,done:g.done,peeked:g.peeked});
+const ser=g=>({w:g.w,h:g.h,n:g.n,m:g.mine.join(''),r:g.rev.join(''),f:g.flag.join(''),placed:g.placed,over:g.over,el:elapsed(g),pz:!!g.paused,log:g.log,tally:g.tally,boom:g.boom,lost:g.lost,done:g.done,peeked:g.peeked});
 const deser=s=>{const g=mk(s.w,s.h,s.n);[...s.m].forEach((c,i)=>{g.mine[i]=+c});[...s.r].forEach((c,i)=>{g.rev[i]=+c});[...s.f].forEach((c,i)=>{g.flag[i]=+c});
   for(let i=0;i<g.t;i++)g.num[i]=g.nb[i].reduce((a,j)=>a+g.mine[j],0);g.rc=g.rev.reduce((a,b)=>a+b,0);
-  Object.assign(g,{placed:s.placed,over:s.over,log:s.log||[],tally:s.tally||g.tally,boom:s.boom??-1,lost:s.lost,done:s.done,peeked:s.peeked});g.t0=Date.now()-s.el;g.t1=Date.now();return g};
+  Object.assign(g,{placed:s.placed,over:s.over,log:s.log||[],tally:s.tally||g.tally,boom:s.boom??-1,lost:s.lost,done:s.done,peeked:s.peeked});g.t0=Date.now()-s.el;if(s.pz&&!s.over)g.paused=Date.now();g.t1=Date.now();return g};
 window.claude?.hot?.snapshot?.(()=>({mode,diff,kind,showP,strict,g:G?ser(G):null}));
 function start(d){d=d||{};mode=d.mode||'play';diff=DIFF[d.diff]?d.diff:'intermediate';kind=d.kind||2;showP=!!d.showP;strict=!!d.strict;
   if(d.g){try{G=deser(d.g);msg('tip','Picked up where you left off.');draw();return}catch(e){}}
