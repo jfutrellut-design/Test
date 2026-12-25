@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minesweeper Trainer</title>
-<meta name="claude:search" content="A minesweeper practice game with a built-in coach that explains the next provable move, shows each hidden cell's mine odds and grades every click as logic or guess. A magnifier lets you inspect any hidden cell to learn whether it can be proved safe or a mine, and by what reasoning. Drills drop you into mid-game positions that need counting, patterns like the 1-2-1, or full enumeration. You can also ask the coach questions in plain words about the position in front of you. Cobalt board with numbered rows and columns, raised tiles beside a coaching panel, move log and chat.">
+<meta name="claude:search" content="A minesweeper practice game with a built-in coach that explains the next provable move, shows each hidden cell's mine odds and grades every click as logic or guess. A magnifier lets you inspect any hidden cell to learn whether it can be proved safe or a mine, and by what reasoning. You can also import a screenshot of another Minesweeper game to study that position. Drills drop you into mid-game positions that need counting, patterns like the 1-2-1, or full enumeration. You can also ask the coach questions in plain words about the position in front of you. Cobalt board with numbered rows and columns, raised tiles beside a coaching panel, move log and chat.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Inter:wght@400;600&display=swap">
 <style>
@@ -101,6 +101,30 @@ h1{font:800 clamp(28px,4vw,40px)/1.05 Rubik,sans-serif;letter-spacing:-.02em;mar
 .mini{display:inline-grid;gap:2px;background:var(--tray);padding:6px;border-radius:10px;--cs:34px}
 .keys{margin-top:28px;color:var(--mut);font-size:14px}
 kbd{font:600 13px Rubik,sans-serif;border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--ink)}
+.seg:empty{display:none}
+.btn.lt{background:rgba(255,255,255,.14);color:#fff;box-shadow:inset 0 0 0 2px rgba(255,255,255,.45)}
+.uq{outline:3px dashed #ff9f1a;outline-offset:-3px}
+.ov{position:fixed;inset:0;background:rgba(8,12,30,.6);display:grid;place-items:center;padding:16px;z-index:50}
+.dlg{background:var(--card);color:var(--ink);border-radius:18px;padding:clamp(18px,3vw,28px);width:min(580px,100%);max-height:calc(100% - 16px);overflow:auto;display:grid;gap:14px}
+.dlg h2{font:700 28px/1.1 Rubik,sans-serif;margin:0;letter-spacing:-.02em}
+.dlg p{margin:0;color:var(--mut)}
+.drop{display:grid;place-items:center;text-align:center;min-height:150px;border:2px dashed var(--line);border-radius:14px;padding:16px;cursor:pointer;color:var(--mut)}
+.drop:hover,.drop.over,.drop:focus-within{border-color:var(--band);color:var(--ink)}
+.drop img{max-width:100%;max-height:260px;border-radius:8px}
+details summary{cursor:pointer;font-weight:600}
+.hand{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.hand label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.num{font:16px Inter,sans-serif;width:6.5em;min-height:44px;border:2px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink)}
+.num.need{border-color:#ff9f1a}
+.qs{display:grid;gap:8px}
+.qi{background:var(--open);border-radius:12px;padding:10px 12px;font-size:15px;display:grid;gap:8px;border-left:5px solid var(--line)}
+.qi.u{border-color:#ff9f1a}.qi.w{border-color:var(--bad)}.qi.ok{border-color:var(--good)}
+.qi .btn{min-height:38px;padding:0 12px;font-size:15px}
+.pal{display:flex;flex-wrap:wrap;gap:6px}
+.pal button{min-width:44px;height:44px;border:0;border-radius:8px;font:700 20px Rubik,sans-serif;display:grid;place-items:center;padding:0 8px;background:var(--open);box-shadow:inset 0 0 0 2px var(--line)}
+.pal button.w{font:600 14px Inter,sans-serif;padding:0 12px}
+.pal button svg{width:22px;height:22px}
+.pal button[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--ink);background:color-mix(in srgb,var(--hi) 35%,var(--open))}
 @media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.panel{padding:16px}.big b{font-size:28px}}
 </style>
@@ -109,9 +133,10 @@ kbd{font:600 13px Rubik,sans-serif;border:1px solid var(--line);border-radius:5p
 <header class="band">
   <div class="top">
     <h1>Minesweeper trainer</h1>
-    <div class="seg" id="modes"><button data-m="play" aria-pressed="true">Play</button><button data-m="drill" aria-pressed="false">Drills</button></div>
+    <div class="seg" id="modes"><button data-m="play" aria-pressed="true">Play</button><button data-m="drill" aria-pressed="false">Drills</button><button data-m="study" aria-pressed="false" hidden>Study</button></div>
     <div class="seg" id="opts"></div>
     <button class="btn" id="newb">New game</button>
+    <button class="btn lt" id="impb">Import screenshot</button>
   </div>
   <div class="main">
     <div class="bw" id="bw"><div class="tray"><div class="board" id="board" role="grid" aria-label="Minefield"></div></div></div>
@@ -135,6 +160,12 @@ kbd{font:600 13px Rubik,sans-serif;border:1px solid var(--line);border-radius:5p
         <div class="tally"><div class="g"><b id="tl">0</b><span class="lab">logical moves</span></div><div><b id="tf">0</b><span class="lab">forced guesses</span></div><div class="u"><b id="tu">0</b><span class="lab">avoidable guesses</span></div></div>
         <ul class="log" id="log"></ul>
       </div>
+      <div id="sec-study" hidden>
+        <div class="qs" id="qs"></div>
+        <div class="hand" style="margin-top:14px"><label>Total mines in that game<input class="num" id="stot" type="number" min="1" inputmode="numeric"></label><span class="lab" id="stotn"></span></div>
+        <div class="lab" style="margin:14px 0 6px">Fix a cell or copy in a move: pick a tool, then click the board. Right-click or long-press toggles a flag.</div>
+        <div class="pal" id="pal"></div>
+      </div>
       <div class="ask" id="ask" hidden>
         <h2>Ask the coach</h2>
         <div class="thread" id="thread"></div>
@@ -153,8 +184,21 @@ kbd{font:600 13px Rubik,sans-serif;border:1px solid var(--line);border-radius:5p
     <div><div class="mini" id="ex2"></div><h3>Patterns</h3><p>Read two numbers together. In a 1-2-1 against a wall, the 2 needs two mines but each 1 allows only one in its pair, so the ends are mines and the middle is safe.</p></div>
     <div><div class="mini" id="ex3"></div><h3>Full logic and odds</h3><p>When no pair settles it, the coach tries every arrangement that fits the numbers and the mine counter. If nothing is certain, it shows the odds and checks you picked the safest cell.</p></div>
   </div>
-  <p class="keys"><kbd>H</kbd> hint · <kbd>I</kbd> inspect a cell · <kbd>P</kbd> odds overlay · <kbd>F</kbd> flag mode · <kbd>N</kbd> new game or drill. Right-click or long-press to flag. Click a satisfied number to open its neighbours. The pause button in the Time box stops the clock until you touch the board again. Stuck on a hint? Ask the coach in the panel: it sees the board you are looking at. Your record stays in this browser.</p>
+  <p class="keys"><kbd>H</kbd> hint · <kbd>I</kbd> inspect a cell · <kbd>P</kbd> odds overlay · <kbd>F</kbd> flag mode · <kbd>N</kbd> new game or drill. Stuck in another Minesweeper game? Import a screenshot and the coach studies that position with you. Right-click or long-press to flag. Click a satisfied number to open its neighbours. The pause button in the Time box stops the clock until you touch the board again. Stuck on a hint? Ask the coach in the panel: it sees the board you are looking at. Your record stays in this browser.</p>
 </section>
+
+<div class="ov" id="imp" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="impt">
+    <h2 id="impt">Import a position</h2>
+    <p id="impp">Drop, paste or choose a screenshot of a Minesweeper game in progress. The coach reads the board, then asks you about anything it could not make out.</p>
+    <label class="drop" id="drop"><input type="file" accept="image/*" id="impf" hidden><span id="dropt">Choose a screenshot, drop it here, or paste it</span><img id="impimg" alt="Your screenshot" hidden></label>
+    <div class="row"><button class="btn" id="impgo" disabled>Read the board</button><button class="btn q" id="impx">Cancel</button></div>
+    <div class="msg" id="impst" hidden></div>
+    <details id="handd"><summary>Or set the board up by hand</summary>
+      <div class="hand" style="margin-top:12px"><label>Rows<input class="num" id="hr" type="number" min="2" max="50" value="16"></label><label>Columns<input class="num" id="hc" type="number" min="2" max="50" value="30"></label><label>Mines<input class="num" id="hm" type="number" min="1" value="99"></label><button class="btn q" id="hgo">Create blank board</button></div>
+    </details>
+  </div>
+</div>
 
 <script>
 {
@@ -217,7 +261,7 @@ function analyze(g){
         if(ch)break}}
     if(!ch)break}
   // full enumeration with the global mine count
-  const rs=cons.map(red).filter(r=>r.u.length),P=new Float64Array(t).fill(-1);let approx=false,km=0;const cov=[];
+  const rs=cons.map(red).filter(r=>r.u.length),P=new Float64Array(t).fill(-1);let approx=false,bad=false,km=0;const cov=[];
   for(let i=0;i<t;i++)if(!rev[i]){if(K[i]===2)km++;cov.push(i)}
   const front=new Map();rs.forEach((r,x)=>r.u.forEach(j=>{if(!front.has(j))front.set(j,[]);front.get(j).push(x)}));
   const inner=cov.filter(i=>!K[i]&&!front.has(i));let M=n-km;
@@ -238,9 +282,9 @@ function analyze(g){
     if(U){let s=0;tot.forEach((x,k)=>{if(x)s+=x*w(k)*(M-k)/U});pi=s/Z;inner.forEach(j=>{P[j]=pi})}
     E.forEach(c=>c.cells.forEach(j=>{if(P[j]<1e-9)set(j,1,{l:3,k:'e',src:c.src});else if(P[j]>1-1e-9)set(j,2,{l:3,k:'e',src:c.src})}));
     if(U&&pi<1e-9)inner.forEach(j=>set(j,1,{l:3,k:'g',src:[],left:n-km}));else if(U&&pi>1-1e-9)inner.forEach(j=>set(j,2,{l:3,k:'g',src:[],left:n-km}));
-  }else{approx=true;E.forEach(c=>c.cells.forEach(j=>{P[j]=.5}));inner.forEach(j=>{P[j]=U?Math.min(1,Math.max(0,M/U)):0})}
+  }else{approx=true;bad=true;E.forEach(c=>c.cells.forEach(j=>{P[j]=.5}));inner.forEach(j=>{P[j]=U?Math.min(1,Math.max(0,M/U)):0})}
   for(const i of cov)if(K[i])P[i]=K[i]===1?0:1;
-  return{K,R,P,approx}}
+  return{K,R,P,approx,bad}}
 const getA=()=>A||(A=analyze(G));
 
 /* ---------- coaching text ---------- */
@@ -277,7 +321,7 @@ function openList(list,a,chord){const g=G;const kinds=list.map(i=>judge(a,i));
   for(let x=0;x<list.length;x++){const i=list[x];if(g.rev[i]||g.flag[i])continue;
     if(g.mine[i])return lose(i,a,kinds[x],chord);flood(g,i)}
   if(g.rc===g.t-g.n)win();else msg('tip',G.log[0]?.t||'');}
-function act(i,flagIt){const g=G;if(mode==='play'&&!g.over&&resume()){msg('tip','Timer running again.');draw()}if(g.over||(mode==='drill'&&g.done&&!flagIt))return;
+function act(i,flagIt){const g=G;if(mode==='study')return studyClick(i,flagIt||flagMode&&!g.rev[i]);if(mode==='play'&&!g.over&&resume()){msg('tip','Timer running again.');draw()}if(g.over||(mode==='drill'&&g.done&&!flagIt))return;
   if(flagIt||flagMode&&!g.rev[i]){if(g.rev[i]||!g.placed)return;g.flag[i]^=1;
     if(g.flag[i]&&mode==='play'){const a=getA();if(a.K[i]!==2){logm('bad',`Flag at ${pos(i)} is not proven yet (${pct(a.P[i])} mine).`);msg('bad',G.log[0].t)}}
     hint=null;return draw()}
@@ -299,7 +343,7 @@ function win(){const g=G;g.over=1;g.t1=Date.now();for(let i=0;i<g.t;i++)if(g.min
 function newGame(open){const d=DIFF[diff];G=mk(d.w,d.h,d.n);A=null;hint=null;clearChat();
   if(open){const c=(d.h>>1)*d.w+(d.w>>1);place(G,c);G.t0=Date.now();flood(G,c);logm('',`Opened at ${pos(c)}. The first click is always safe.`);msg('tip','Board open. Press Hint for the next provable move, or Odds to see each hidden cell’s mine chance.')}
   else msg('tip','Click any cell to start. The first click is always safe.');draw()}
-function doHint(){const g=G;if(g.over||!g.placed||(mode==='drill'&&g.done))return;resume();const a=getA(),h=pickHint(a);if(h.i<0)return;
+function doHint(){const g=G;if(g.over||!g.placed||(mode==='drill'&&g.done))return;resume();const a=getA(),h=pickHint(a);if(mode==='study'&&a.bad){msg('bad','These numbers cannot all be right, so there is nothing safe to suggest. Fix the problems listed below first.');return draw()}if(h.i<0)return;
   hint={t:h.i,src:a.R[h.i]?.src||[]};
   if(mode==='drill'){drillAnswer(h.i,true);return}
   msg('tip',h.type==='guess'?`Nothing on this board is provable right now. The lowest risk is ${pct(a.P[h.i])} at ${pos(h.i)}${a.approx?' (estimated: too many arrangements to count exactly)':''}.`
@@ -339,7 +383,7 @@ function drillAnswer(i,gave){const g=G,a=getA(),ok=!gave&&a.K[i]===1,ds=ST.drill
   A=null;saveST();draw()}
 
 /* ---------- drawing ---------- */
-function draw(){if(typeof chips==='function')try{chips()}catch(e){};const g=G,a=showP&&mode==='play'&&g.placed&&!g.over?getA():null,tg=hint?hint.t:-1,src=new Set(hint?hint.src:[]),sv=new Set(g.lost?g.lost.safes:[]);const tr=tg>=0?tg/g.w|0:-1,tc=tg>=0?tg%g.w:-1;
+function draw(){if(typeof chips==='function')try{chips()}catch(e){};const g=G,uqs=new Set((g.uq||[]).map(u=>u.i)),a=showP&&mode!=='drill'&&g.placed&&!g.over?getA():null,tg=hint?hint.t:-1,src=new Set(hint?hint.src:[]),sv=new Set(g.lost?g.lost.safes:[]);const tr=tg>=0?tg/g.w|0:-1,tc=tg>=0?tg%g.w:-1;
   let h='<span class="lb rw" aria-hidden="true"></span>';for(let x=0;x<g.w;x++)h+=`<span class="lb ch${x===tc?' on':''}" aria-hidden="true">${x+1}</span>`;
   for(let i=0;i<g.t;i++){if(i%g.w===0){const y=i/g.w|0;h+=`<span class="lb rw${y===tr?' on':''}" aria-hidden="true">${y+1}</span>`}let c='cell',inn='',st='',lab='hidden';
     if(g.rev[i]){c+=' r';lab=g.num[i]?String(g.num[i]):'empty';if(g.num[i]){inn=g.num[i];c+=' n'+g.num[i]}}
@@ -347,22 +391,23 @@ function draw(){if(typeof chips==='function')try{chips()}catch(e){};const g=G,a=
       if(g.flag[i]){inn=FLAG;lab='flag';if(g.over===2&&!g.mine[i])c+=' wf'}
       else if(g.mine[i]&&(g.over||g.boom===i)){inn=MINE;lab='mine';if(g.boom===i)c+=' x'}
       else if(a&&a.P[i]>=0){const p=a.P[i];st=` style="--p:${p.toFixed(3)}"`;c+=' pr';inn=`<i>${Math.round(p*100)}</i>`;lab+=`, ${pct(p)} mine`}}
-    if(i===tg)c+=' hl';if(src.has(i))c+=' hs';if(sv.has(i)&&!g.rev[i])c+=' sv';
+    if(i===tg)c+=' hl';if(src.has(i))c+=' hs';if(sv.has(i)&&!g.rev[i])c+=' sv';if(uqs.has(i))c+=' uq';
     h+=`<button class="${c}" data-i="${i}"${st} aria-label="Row ${(i/g.w|0)+1} col ${i%g.w+1}: ${lab}">${inn}</button>`}
   board.style.setProperty('--w',g.w);board.innerHTML=h;fit();
-  const play=mode==='play';$('#ctl-play').hidden=!play;$('#ctl-drill').hidden=play;$('#sec-play').hidden=!play;
+  const play=mode==='play',stu=mode==='study';$('#ctl-play').hidden=!(play||stu);$('#ctl-drill').hidden=mode!=='drill';$('#sec-play').hidden=!play;$('#sec-study').hidden=!stu;$('#strb').hidden=stu;$('#newb').hidden=stu;$('#modes [data-m=study]').hidden=!SG;
   $('#newb').textContent=play?'New game':'Next drill';$('#ansb').disabled=g.done;
-  $('#opts').innerHTML=play?Object.entries(DIFF).map(([k,d])=>`<button data-d="${k}" aria-pressed="${k===diff}">${d.lab}</button>`).join(''):Object.entries(KIND).map(([k,v])=>`<button data-k="${k}" aria-pressed="${+k===kind}">${v}</button>`).join('');
+  $('#opts').innerHTML=stu?'':play?Object.entries(DIFF).map(([k,d])=>`<button data-d="${k}" aria-pressed="${k===diff}">${d.lab}</button>`).join(''):Object.entries(KIND).map(([k,v])=>`<button data-k="${k}" aria-pressed="${+k===kind}">${v}</button>`).join('');
   document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
   board.classList.toggle('insp',inspecting);{const pb=$('#pzb'),pz=!!(g.paused&&!g.over);pb.hidden=mode!=='play';pb.disabled=!g.placed||!!g.over;pb.setAttribute('aria-pressed',pz);pb.setAttribute('aria-label',pz?'Resume timer':'Pause timer');pb.innerHTML=pz?'<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M6 4l10 6-10 6z" fill="currentColor"/></svg>':'<svg viewBox=\"0 0 20 20\" width=\"18\" height=\"18\" aria-hidden=\"true\"><rect x=\"5\" y=\"4\" width=\"3.4\" height=\"12\" rx=\"1\" fill=\"currentColor\"/><rect x=\"11.6\" y=\"4\" width=\"3.4\" height=\"12\" rx=\"1\" fill=\"currentColor\"/></svg>';$('.tm').classList.toggle('paused',pz&&mode==='play')}document.querySelectorAll('.insb').forEach(b=>b.setAttribute('aria-pressed',inspecting));
   [['#oddb',showP],['#strb',strict],['#flgb',flagMode]].forEach(([s,v])=>$(s).setAttribute('aria-pressed',v));
   const ds=ST.drill[kind];
-  if(play){$('#l1').textContent='Mines left';$('#v1').textContent=g.n-g.flag.reduce((x,y)=>x+y,0);$('#l2').textContent=g.paused&&!g.over?'Paused':'Time';tick();
+  if(stu){$('#l1').textContent='Mines left';$('#v1').textContent=g.n-g.flag.reduce((x,y)=>x+y,0);$('#l2').textContent='Unopened';$('#v2').textContent=g.t-g.rc;studyPanel()}
+  else if(play){$('#l1').textContent='Mines left';$('#v1').textContent=g.n-g.flag.reduce((x,y)=>x+y,0);$('#l2').textContent=g.paused&&!g.over?'Paused':'Time';tick();
     $('#tl').textContent=g.tally.l;$('#tf').textContent=g.tally.f;$('#tu').textContent=g.tally.u;
     $('#log').innerHTML=g.log.slice(0,8).map(e=>`<li class="${e.tone}"></li>`).join('');[...$('#log').children].forEach((li,x)=>{li.textContent=g.log[x].t})}
   else{$('#l1').textContent='Streak';$('#v1').textContent=ds.s;$('#l2').textContent='Accuracy';$('#v2').textContent=ds.a?Math.round(100*ds.c/ds.a)+'%':'–'}
   const ps=ST.play[diff]||{p:0,w:0,best:0},disc=ST.logic+ST.unforced;
-  $('#car').innerHTML=play?`${DIFF[diff].lab}: <b>${ps.w}</b> of <b>${ps.p}</b> won${ps.best?`, best <b>${ps.best}s</b>`:''}. Guess discipline: <b>${disc?Math.round(100*ST.logic/disc)+'%':'–'}</b> of non-forced moves were provably safe.`
+  $('#car').innerHTML=stu?'Imported position. The trainer does not know where the mines really are: everything here is reasoned from the numbers you can see.':play?`${DIFF[diff].lab}: <b>${ps.w}</b> of <b>${ps.p}</b> won${ps.best?`, best <b>${ps.best}s</b>`:''}. Guess discipline: <b>${disc?Math.round(100*ST.logic/disc)+'%':'–'}</b> of non-forced moves were provably safe.`
     :`${KIND[kind]} drills: <b>${ds.c}</b> of <b>${ds.a}</b> correct, best streak <b>${ds.b}</b>.`}
 const elapsed=g=>(g.over?g.t1:(g.paused||Date.now()))-g.t0;
 function resume(){const g=G;if(g&&g.paused){g.t0+=Date.now()-g.paused;g.paused=0;return true}return false}
@@ -379,17 +424,17 @@ board.addEventListener('contextmenu',e=>{e.preventDefault();const b=e.target.clo
 board.addEventListener('pointerdown',e=>{lpFired=false;if(e.pointerType!=='touch')return;const b=e.target.closest('.cell');if(!b)return;clearTimeout(lp);lp=setTimeout(()=>{lpFired=true;act(+b.dataset.i,true);navigator.vibrate?.(15)},420)});
 ['pointerup','pointercancel','pointerleave'].forEach(t=>board.addEventListener(t,()=>clearTimeout(lp)));
 board.addEventListener('click',e=>{const b=e.target.closest('.cell');if(!b)return;if(lpFired){lpFired=false;return}if(inspecting)return inspect(+b.dataset.i);act(+b.dataset.i,false)});
-$('#modes').addEventListener('click',e=>{const m=e.target.closest('button')?.dataset.m;if(!m||m===mode)return;mode=m;m==='play'?newGame(true):newDrill()});
+$('#modes').addEventListener('click',e=>{const m=e.target.closest('button')?.dataset.m;if(!m||m===mode)return;if(m==='study'){if(SG)enterStudy(SG);return}mode=m;m==='play'?newGame(true):newDrill()});
 $('#opts').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.d){diff=b.dataset.d;newGame(true)}else{kind=+b.dataset.k;newDrill()}});
-const next=()=>mode==='play'?newGame(false):newDrill();
+const next=()=>mode==='play'?newGame(false):mode==='drill'?newDrill():openImport();
 $('#newb').onclick=next;$('#nxtb').onclick=newDrill;$('#hintb').onclick=doHint;$('#ansb').onclick=doHint;
 $('#oddb').onclick=()=>{showP=!showP;draw()};$('#strb').onclick=()=>{strict=!strict;msg('tip',strict?'Strict mode on: clicks that guess while a provably safe cell exists are blocked.':'Strict mode off.');draw()};
 document.querySelectorAll('.insb').forEach(b=>b.onclick=()=>{inspecting=!inspecting;if(inspecting)msg('tip','Inspect: click any hidden cell to see whether it can be worked out, and how. Nothing is opened.');draw()});
 $('#pzb').onclick=()=>{const g=G;if(mode!=='play'||!g.placed||g.over)return;
   if(g.paused){resume();msg('tip','Timer running again.')}else{g.paused=Date.now();msg('tip','Timer paused. Click or flag a cell, use Hint, or press play to carry on.')}draw()};
 $('#flgb').onclick=()=>{flagMode=!flagMode;draw()};
-document.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||/INPUT|TEXTAREA/.test(e.target.tagName))return;const k=e.key.toLowerCase();
-  if(k==='h')doHint();else if(k==='n')next();else if(k==='p'&&mode==='play'){showP=!showP;draw()}else if(k==='f'){flagMode=!flagMode;draw()}else if(k==='i'){inspecting=!inspecting;draw()}else if(k==='escape'&&inspecting){inspecting=false;draw()}});
+document.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||/INPUT|TEXTAREA/.test(e.target.tagName))return;const k=e.key.toLowerCase();if(!$('#imp').hidden){if(k==='escape')closeImport();return}
+  if(k==='h')doHint();else if(k==='n')next();else if(k==='p'&&mode!=='drill'){showP=!showP;draw()}else if(k==='f'){flagMode=!flagMode;draw()}else if(k==='i'){inspecting=!inspecting;draw()}else if(k==='escape'&&inspecting){inspecting=false;draw()}});
 const fitObs=new ResizeObserver(fit);fitObs.observe($('#bw'));
 setInterval(tick,1000);
 
@@ -402,6 +447,8 @@ function boardText(){const g=G,cw=String(g.w).length+1;let s=' '.repeat(4)+[...A
 function context(){const g=G,L=[];
   L.push(mode==='play'?`Mode: free play, ${DIFF[diff].lab} (${g.w} columns x ${g.h} rows, ${g.n} mines). Flags placed: ${g.flag.reduce((x,y)=>x+y,0)}. Game state: ${!g.placed?'not started':g.over===1?'won':g.over===2?'lost':'in progress'}.`
     :`Mode: drill (${KIND[kind]}). The player must click one cell that is provably safe. ${g.done?'The player has already answered.':'The player has NOT answered yet.'}`);
+  if(mode==='study'){L[0]=`Mode: studying a position the player imported from a screenshot of another Minesweeper game (${g.w} columns x ${g.h} rows, ${g.n} mines in total${g.totalOk?'':', total not yet confirmed by the player'}). The app does not know where the mines really are; reason only from the visible numbers. The player plays the real game elsewhere and copies new results in here.${g.uq.length?` Cells the screenshot reader was unsure about (marked with dashed outlines): ${g.uq.map(u=>pos(u.i)).join('; ')}.`:''}`;
+    const w=studyWarn(g);if(w.length)L.push('Problems found in the imported board:\n'+w.map(x=>'- '+x.t).join('\n'))}
   L.push('Board (row numbers on the left, column numbers on top; # hidden, F flag, . empty revealed, digit revealed number, * mine):\n'+boardText());
   if(g.placed&&!(mode==='play'&&g.over)){const a=getA(),sf=[],mn=[];
     for(let i=0;i<g.t;i++)if(!g.rev[i]){if(a.K[i]===1)sf.push(i);else if(a.K[i]===2)mn.push(i)}
@@ -441,16 +488,118 @@ async function ask(q){q=q.trim();if(!q||!SAMPLE||busy)return;$('#askq').value=''
 $('#askf').addEventListener('submit',e=>{e.preventDefault();ask($('#askq').value)});
 $('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(b)ask(b.textContent)});
 $('#askq').addEventListener('keydown',e=>e.stopPropagation());
-window.claude?.use?.('sample').then(s=>{if(!s)return;SAMPLE=s;$('#ask').hidden=false;chips()}).catch(()=>{});
+window.claude?.use?.('sample').then(async s=>{if(!s)return;SAMPLE=s;$('#ask').hidden=false;chips();try{IMG=!!(await s.limits())?.images}catch(e){}}).catch(()=>{});
+
+/* ---------- study: positions imported from a screenshot ---------- */
+let SG=null,tool='insp',IMG=false,impBlob=null,impCtl=null;
+const GLASS='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M15 15l6 6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const Pos=i=>{const t=pos(i);return t[0].toUpperCase()+t.slice(1)};
+const TOOLS=[['insp','Inspect'],['h','Hidden'],['f','Flag'],['0','Blank'],...'12345678'.split('').map(d=>[d,d])];
+const OPT={h:'Hidden',f:'Flag','0':'Blank'};
+function buildStudy(R,C,rows,total,src,uq){const g=mk(C,R,total);
+  rows.forEach((row,r)=>[...row].forEach((ch,c)=>{const i=r*C+c;if(ch==='F')g.flag[i]=1;else if(ch==='.')g.rev[i]=1;else if(/[1-8]/.test(ch)){g.rev[i]=1;g.num[i]=+ch}}));
+  g.rc=g.rev.reduce((a,b)=>a+b,0);Object.assign(g,{placed:true,study:true,t0:Date.now(),uq:uq||[],totalOk:src==='user'||src==='screen',totalSrc:src});return g}
+function enterStudy(g){G=SG=g;mode='study';A=null;hint=null;clearChat();tool='insp';draw();
+  const q=g.uq.length+(g.totalOk?0:1),w=studyWarn(g).length;
+  msg(q||w?'tip':'good',q||w?`Board loaded. Before trusting any advice, check ${pl(q+w,'item')} listed under the controls: dashed cells are ones the reader was unsure of.`:'Board loaded and everything checks out. Press Hint for the next provable move, inspect any cell, or ask the coach.')}
+function setCell(i,v){const g=G;g.flag[i]=0;g.rev[i]=0;g.num[i]=0;if(v==='f')g.flag[i]=1;else if(/^[0-8]$/.test(v)){g.rev[i]=1;g.num[i]=+v}
+  g.uq=g.uq.filter(u=>u.i!==i);g.rc=g.rev.reduce((a,b)=>a+b,0)}
+function studyClick(i,flagIt){const g=G;
+  if(flagIt){if(g.rev[i])return;g.flag[i]^=1}
+  else if(tool==='insp')return inspect(i);
+  else{setCell(i,tool);msg('tip',`${Pos(i)} set to ${OPT[tool]?OPT[tool].toLowerCase():tool}.`)}
+  A=null;hint=null;draw()}
+function studyWarn(g){const w=[];
+  for(let i=0;i<g.t;i++){if(!g.rev[i])continue;const hid=g.nb[i].filter(j=>!g.rev[j]),fl=hid.filter(j=>g.flag[j]).length;
+    if(g.num[i]&&fl>g.num[i])w.push({i,t:`The ${g.num[i]} at ${pos(i)} has ${fl} flags around it, more than it allows. A flag or the number is wrong.`});
+    else if(g.num[i]>hid.length)w.push({i,t:`The ${g.num[i]} at ${pos(i)} has only ${pl(hid.length,'unopened neighbour')}, so it cannot be a ${g.num[i]}.`});
+    else if(!g.num[i]&&hid.length)w.push({i,t:`The blank at ${pos(i)} touches unopened cells, but a blank always opens all its neighbours. It is probably a number.`})}
+  const fl=g.flag.reduce((a,b)=>a+b,0);if(fl>g.n)w.push({i:-1,t:`There are ${fl} flags but only ${g.n} mines in total.`});
+  if(!w.length&&g===G){const a=getA();if(a.bad)w.push({i:-1,t:'Each number reads fine on its own, but no arrangement of mines fits all of them together with the mine total. Recheck the numbers and the total.'})}
+  return w.slice(0,8)}
+function studyPanel(){const g=G,w=studyWarn(g);let h='';
+  if(!g.totalOk)h+=`<div class="qi u"><span>How many mines does that game have in total? ${g.totalSrc==='counter'?`I worked out ${g.n} from the mine counter plus the flags on screen.`:`The screenshot did not show it, so ${g.n} is a guess from the board size.`} Change it below if that is wrong.</span><div class="row"><button class="btn q" data-ok="1">${g.n} is right</button></div></div>`;
+  g.uq.forEach((u,x)=>{h+=`<div class="qi u"><span>${esc(u.q)}</span><div class="row">${u.o.map(v=>`<button class="btn q" data-q="${x}" data-v="${esc(v)}">${OPT[v]||esc(v)}</button>`).join('')}<button class="btn q" data-show="${u.i}">Show me</button></div></div>`});
+  w.forEach(x=>{h+=`<div class="qi w"><span>${esc(x.t)}</span>${x.i>=0?`<div class="row"><button class="btn q" data-show="${x.i}">Show me</button></div>`:''}</div>`});
+  if(!h)h='<div class="qi ok">Everything checks out. Press Hint, inspect a cell, or ask the coach. As you play the real game, copy each new number in with the tools below.</div>';
+  $('#qs').innerHTML=h;
+  const st=$('#stot');if(document.activeElement!==st)st.value=g.n;st.classList.toggle('need',!g.totalOk);
+  $('#stotn').textContent=`${pl(g.flag.reduce((a,b)=>a+b,0),'flag')} on the board`;
+  $('#pal').innerHTML=TOOLS.map(([k,l])=>`<button type="button" data-t="${k}" aria-pressed="${k===tool}" aria-label="${l}" title="${l}" class="${/[1-8]/.test(k)?'n'+k:k==='h'||k==='0'?'w':''}">${k==='insp'?GLASS:k==='f'?FLAG:l}</button>`).join('')}
+$('#qs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const g=G;
+  if(b.dataset.show){const i=+b.dataset.show;hint={t:i,src:[]};msg('tip',`${Pos(i)} is highlighted on the board.`);return draw()}
+  if(b.dataset.ok)g.totalOk=true;else if(b.dataset.q!=null){const u=g.uq[+b.dataset.q];setCell(u.i,b.dataset.v);msg('tip',`${Pos(u.i)} set to ${OPT[b.dataset.v]?OPT[b.dataset.v].toLowerCase():b.dataset.v}.`)}
+  A=null;hint=null;draw()});
+$('#pal').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tool=b.dataset.t;draw()});
+$('#stot').addEventListener('change',e=>{const g=G,v=Math.round(+e.target.value);if(!(v>=1&&v<g.t)){e.target.value=g.n;return}g.n=v;g.totalOk=true;A=null;hint=null;draw()});
+$('#stot').addEventListener('keydown',e=>e.stopPropagation());
+
+function impSt(tone,t){const el=$('#impst');el.hidden=false;el.className='msg '+tone;el.textContent=t}
+function openImport(){const can=!!(SAMPLE&&IMG);$('#imp').hidden=false;$('#impst').hidden=true;$('#drop').hidden=!can;$('#impgo').hidden=!can;$('#impgo').disabled=!impBlob;
+  $('#impp').textContent=can?'Drop, paste or choose a screenshot of a Minesweeper game in progress. The coach reads the board, then asks you about anything it could not make out.':'Reading screenshots is not available in this view, so set the board up by hand. Then copy each number in with the tool palette.';
+  $('#handd').open=!can;(can?$('#impgo'):$('#hr')).focus()}
+function closeImport(){impCtl?.abort();impCtl=null;$('#imp').hidden=true}
+function shrink(f){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const k=Math.min(1,2000/Math.max(img.width,img.height));
+    if(k===1&&f.size<4e6&&/png|jpeg/.test(f.type))return res(f);
+    const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);c.toBlob(b=>b?res(b):rej(),'image/png')};
+  img.onerror=rej;img.src=URL.createObjectURL(f)})}
+function takeFile(f){if(!f||!/^image\//.test(f.type))return impSt('bad','That is not an image. Use a PNG or JPEG screenshot.');
+  shrink(f).then(b=>{impBlob=b;const im=$('#impimg');im.src=URL.createObjectURL(b);im.hidden=false;$('#dropt').hidden=true;$('#impgo').disabled=false;impSt('tip','Screenshot ready. Press Read the board.')}).catch(()=>impSt('bad','That image could not be opened.'))}
+const READ=`You are reading a screenshot of a Minesweeper game in progress (any version or skin). Reply with ONLY a JSON object, no prose and no code fence:
+{"found":true,"rows":R,"cols":C,"grid":["<C characters>", ...R strings],"totalMines":N or null,"counter":N or null,"uncertain":[{"row":r,"col":c,"options":["3","8"],"question":"..."}],"notes":"..."}
+Cell codes: # unopened, F flag, ? question-mark marker (write #), . opened blank, 1-8 opened numbers, * a shown mine (write #).
+- Count the rows and columns of the minefield carefully, ignoring the window, counters and buttons. Row 1 is the top row, col 1 the left column.
+- Every grid string has exactly C characters, one per cell.
+- totalMines: only if the screenshot states the game's total (a difficulty name with a known size, or a settings label). Otherwise null.
+- counter: the mines-left counter if one is shown, otherwise null.
+- For any cell you cannot read confidently, put your best guess in the grid AND list it in uncertain with 2 to 4 options in the codes above and a short question for the player, such as "Row 4, col 7: is this a 3 or an 8?". List at most the 12 cells that matter most.
+- If part of the board is cut off, say so in notes. If there is no Minesweeper board, reply {"found":false,"notes":"..."}.`;
+const STD=(R,C)=>{const k=[[8,8,10],[9,9,10],[16,16,40],[16,30,99],[30,16,99],[24,30,180]].find(([r,c])=>r===R&&c===C);return k?k[2]:Math.max(1,Math.round(R*C*.16))};
+function parseRead(t){let j;try{j=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))}catch(e){return'The reply could not be understood. Try again, or crop closer to the board.'}
+  if(!j||j.found===false)return`No Minesweeper board was found${j?.notes?`: ${String(j.notes).slice(0,200)}`:''}. Try a screenshot that shows the whole grid.`;
+  const rows=Array.isArray(j.grid)?j.grid.map(x=>String(x).replace(/\s/g,'')):[],R=rows.length,C=Math.max(0,...rows.map(x=>x.length));
+  if(R<2||C<2||R>50||C>50)return'The grid size could not be worked out. Try a tighter crop of the board.';
+  const uq=[],norm=ch=>ch==='?'||ch==='*'?'#':ch==='X'?'F':ch==='0'?'.':ch;
+  const fixed=rows.map((x,r)=>{let o='';for(let c=0;c<C;c++){let ch=norm(x[c]??'?');
+      if(c>=x.length){ch='#';uq.push({i:r*C+c,o:['h','f','0','1'],q:`Row ${r+1}, col ${c+1} was missing from the reading. What is there?`})}
+      else if(!/^[#F.1-8]$/.test(ch)){ch='#';uq.push({i:r*C+c,o:['h','f','0','1','2'],q:`Row ${r+1}, col ${c+1}: what is in this cell?`})}o+=ch}return o});
+  const code=v=>{v=String(v).trim();return v==='#'||v==='?'||/hidden|unopened/i.test(v)?'h':v==='F'||/flag/i.test(v)?'f':v==='.'||v==='0'||/blank|empty/i.test(v)?'0':/^[1-8]$/.test(v)?v:null};
+  for(const u of(Array.isArray(j.uncertain)?j.uncertain:[]).slice(0,12)){const r=+u.row-1,c=+u.col-1;if(!(r>=0&&r<R&&c>=0&&c<C))continue;const i=r*C+c;if(uq.some(x=>x.i===i))continue;
+    const o=[...new Set((Array.isArray(u.options)?u.options:[]).map(code).filter(Boolean))];for(const x of['h','1','2'])if(o.length<2&&!o.includes(x))o.push(x);
+    uq.push({i,o:o.slice(0,4),q:String(u.question||`Row ${r+1}, col ${c+1}: which is it?`).slice(0,160)})}
+  const flags=fixed.join('').split('F').length-1;let total=+j.totalMines,src='screen';
+  if(!(total>0)){const cnt=j.counter==null?NaN:+j.counter;if(Number.isFinite(cnt)&&cnt>=0){total=cnt+flags;src='counter'}else{total=STD(R,C);src='guess'}}
+  total=Math.min(Math.max(1,Math.round(total)),R*C-1);
+  const g=buildStudy(R,C,fixed,total,src,uq);g.note=j.notes?String(j.notes).slice(0,240):'';return g}
+async function readBoard(){if(!impBlob||!SAMPLE||impCtl)return;const ctl=new AbortController();impCtl=ctl;$('#impgo').disabled=true;impSt('tip','Reading the board\u2026');
+  try{const r=await SAMPLE(READ,{images:[impBlob],signal:ctl.signal,cache:false,modelTier:'complex',onText:({text})=>{if(impCtl===ctl)impSt('tip',`Reading the board\u2026 ${text.length} characters so far`)}});
+    if(impCtl!==ctl)return;const res=parseRead(r.text||'');if(typeof res==='string')return impSt('bad',res);
+    impCtl=null;closeImport();enterStudy(res);if(res.note)logm('',`Reader's note: ${res.note}`)}
+  catch(e){if(impCtl!==ctl)return;impSt('bad',e?.code==='rate_limited'?'Too many requests just now. Try again in a minute.':e?.code==='not_granted'?'Reading screenshots is not allowed in this view. Set the board up by hand below.':'The screenshot could not be read. Try again, or crop closer to the board.')}
+  finally{if(impCtl===ctl){impCtl=null;$('#impgo').disabled=false}}}
+const drop=$('#drop');
+['dragover','dragenter'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();drop.classList.remove('over');takeFile(e.dataTransfer.files[0])});
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer?.files?.[0];if(f&&SAMPLE&&IMG){openImport();takeFile(f)}});
+document.addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])].find(x=>/^image\//.test(x.type));if(!f||!(SAMPLE&&IMG))return;e.preventDefault();if($('#imp').hidden)openImport();takeFile(f)});
+$('#impf').addEventListener('change',e=>takeFile(e.target.files[0]));
+$('#impb').onclick=openImport;$('#impx').onclick=closeImport;$('#impgo').onclick=readBoard;
+$('#imp').addEventListener('click',e=>{if(e.target.id==='imp')closeImport()});
+$('#hgo').onclick=()=>{const cl=(v,a,b)=>Math.min(b,Math.max(a,Math.round(+v)||a)),R=cl($('#hr').value,2,50),C=cl($('#hc').value,2,50),M=cl($('#hm').value,1,R*C-1);
+  closeImport();enterStudy(buildStudy(R,C,Array(R).fill('#'.repeat(C)),M,'user',[]));tool='1';draw();msg('tip','Blank board ready. Pick a number or Blank from the palette and click cells to copy your game in. Right-click or long-press places flags.')};
 
 /* ---------- state across reloads of the page ---------- */
-const ser=g=>({w:g.w,h:g.h,n:g.n,m:g.mine.join(''),r:g.rev.join(''),f:g.flag.join(''),placed:g.placed,over:g.over,el:elapsed(g),pz:!!g.paused,log:g.log,tally:g.tally,boom:g.boom,lost:g.lost,done:g.done,peeked:g.peeked});
+const ser=g=>({w:g.w,h:g.h,n:g.n,m:g.mine.join(''),r:g.rev.join(''),f:g.flag.join(''),placed:g.placed,over:g.over,el:elapsed(g),pz:!!g.paused,log:g.log,tally:g.tally,boom:g.boom,lost:g.lost,done:g.done,peeked:g.peeked,study:g.study,nm:g.num.join(''),uq:g.uq,tok:g.totalOk,tsrc:g.totalSrc});
 const deser=s=>{const g=mk(s.w,s.h,s.n);[...s.m].forEach((c,i)=>{g.mine[i]=+c});[...s.r].forEach((c,i)=>{g.rev[i]=+c});[...s.f].forEach((c,i)=>{g.flag[i]=+c});
   for(let i=0;i<g.t;i++)g.num[i]=g.nb[i].reduce((a,j)=>a+g.mine[j],0);g.rc=g.rev.reduce((a,b)=>a+b,0);
+  if(s.study){[...s.nm].forEach((c,i)=>{g.num[i]=+c});Object.assign(g,{study:true,uq:s.uq||[],totalOk:s.tok,totalSrc:s.tsrc})}
   Object.assign(g,{placed:s.placed,over:s.over,log:s.log||[],tally:s.tally||g.tally,boom:s.boom??-1,lost:s.lost,done:s.done,peeked:s.peeked});g.t0=Date.now()-s.el;if(s.pz&&!s.over)g.paused=Date.now();g.t1=Date.now();return g};
 window.claude?.hot?.snapshot?.(()=>({mode,diff,kind,showP,strict,g:G?ser(G):null}));
 function start(d){d=d||{};mode=d.mode||'play';diff=DIFF[d.diff]?d.diff:'intermediate';kind=d.kind||2;showP=!!d.showP;strict=!!d.strict;
-  if(d.g){try{G=deser(d.g);msg('tip','Picked up where you left off.');draw();return}catch(e){}}
+  if(d.g){try{G=deser(d.g);if(G.study)SG=G;msg('tip','Picked up where you left off.');draw();return}catch(e){}}
   mode==='play'?newGame(true):newDrill()}
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }
